@@ -7,7 +7,7 @@
 - **검증** Vitest 812건 (커버리지 86.2%), PHPUnit 185건, 네트워크·ffmpeg 없이 전부 통과
 
 <p>
-  <a href="https://github.com/Shye-Seo/sns-shortform-automation/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Shye-Seo/sns-shortform-automation/actions/workflows/ci.yml/badge.svg" /></a>
+  <a href="https://shye-seo.github.io/sns-shortform-automation/"><img alt="Live demo" src="https://img.shields.io/badge/live_demo-GitHub_Pages-1F6FEB?style=flat-square&logo=githubpages&logoColor=white" /></a>
   <img alt="Tests" src="https://img.shields.io/badge/Vitest-812-4C9A2A?style=flat-square&logo=vitest&logoColor=white" />
   <img alt="PHP" src="https://img.shields.io/badge/PHP-8.2-777BB4?style=flat-square&logo=php&logoColor=white" />
   <img alt="Redis" src="https://img.shields.io/badge/Redis-queue_adapter-DC382D?style=flat-square&logo=redis&logoColor=white" />
