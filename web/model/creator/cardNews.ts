@@ -24,6 +24,8 @@ export interface CardSpec {
   handle: string;
   badge: string;
   disclosure: DisclosureInfo;
+  /** 자막·제목에 쓸 font-family 스택. 없으면 기본(Pretendard) 스택. */
+  fontStack?: string;
 }
 
 export interface CardLayout {
@@ -87,7 +89,7 @@ export function planCardLayout(
   };
 }
 
-function drawCardPlaceholder(ctx: Paint2D, cut: CreatorCut, index: number): void {
+function drawCardPlaceholder(ctx: Paint2D, cut: CreatorCut, index: number, stack?: string): void {
   const gradient = ctx.createLinearGradient(0, 0, CARD.width, PHOTO_BOTTOM);
   gradient.addColorStop(0, cut.accent);
   gradient.addColorStop(1, '#101826');
@@ -107,7 +109,7 @@ function drawCardPlaceholder(ctx: Paint2D, cut: CreatorCut, index: number): void
   ctx.save();
   ctx.globalAlpha = 0.55;
   ctx.fillStyle = '#ffffff';
-  ctx.font = fontOf(30, 600);
+  ctx.font = fontOf(30, 600, stack);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(`컷 ${index + 1}`, CARD.width / 2, PHOTO_BOTTOM / 2);
@@ -115,7 +117,7 @@ function drawCardPlaceholder(ctx: Paint2D, cut: CreatorCut, index: number): void
 }
 
 export function drawCard(ctx: Paint2D, spec: CardSpec): void {
-  const { cut, media, index, total, handle, badge, disclosure } = spec;
+  const { cut, media, index, total, handle, badge, disclosure, fontStack } = spec;
   ctx.save();
   ctx.globalAlpha = 1;
   ctx.fillStyle = '#ffffff';
@@ -131,7 +133,7 @@ export function drawCard(ctx: Paint2D, spec: CardSpec): void {
     const rect = kenBurnsRect(fit, { scale: 1, panX: 0, panY: 0 });
     ctx.drawImage(media, rect.x, rect.y, rect.width, rect.height);
   } else {
-    drawCardPlaceholder(ctx, cut, index);
+    drawCardPlaceholder(ctx, cut, index, fontStack);
   }
   ctx.restore();
 
@@ -143,7 +145,7 @@ export function drawCard(ctx: Paint2D, spec: CardSpec): void {
   ctx.fillRect(0, PHOTO_BOTTOM - 260, CARD.width, 260);
 
   // 사진 위 좌상단: 편 번호 / 우상단: 주제 배지
-  ctx.font = fontOf(28, 700);
+  ctx.font = fontOf(28, 700, fontStack);
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   const chipText = `${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
@@ -155,7 +157,7 @@ export function drawCard(ctx: Paint2D, spec: CardSpec): void {
 
   if (badge !== '') {
     ctx.textAlign = 'right';
-    ctx.font = fontOf(26, 600);
+    ctx.font = fontOf(26, 600, fontStack);
     ctx.fillStyle = 'rgba(255,255,255,0.92)';
     ctx.fillText(badge, CARD.width - CARD_MARGIN, 84 + 27);
     ctx.textAlign = 'left';
@@ -163,7 +165,7 @@ export function drawCard(ctx: Paint2D, spec: CardSpec): void {
 
   const measure = (text: string, fontSize: number, weight: number): number => {
     const previous = ctx.font;
-    ctx.font = fontOf(fontSize, weight);
+    ctx.font = fontOf(fontSize, weight, fontStack);
     const width = ctx.measureText(text).width;
     ctx.font = previous;
     return width;
@@ -175,7 +177,7 @@ export function drawCard(ctx: Paint2D, spec: CardSpec): void {
   ctx.fillRect(CARD_MARGIN, PANEL_TOP + 48, 64, 6);
 
   ctx.fillStyle = '#11161c';
-  ctx.font = fontOf(layout.headlineFontSize, 700);
+  ctx.font = fontOf(layout.headlineFontSize, 700, fontStack);
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
   layout.headlineLines.forEach((line, lineIndex) => {
@@ -184,7 +186,7 @@ export function drawCard(ctx: Paint2D, spec: CardSpec): void {
 
   if (layout.bodyLines.length > 0) {
     ctx.fillStyle = '#414b57';
-    ctx.font = fontOf(34, 500);
+    ctx.font = fontOf(34, 500, fontStack);
     layout.bodyLines.forEach((line, lineIndex) => {
       ctx.fillText(line, CARD_MARGIN, layout.bodyTop + layout.bodyLineHeight * lineIndex);
     });
@@ -198,14 +200,14 @@ export function drawCard(ctx: Paint2D, spec: CardSpec): void {
   ctx.stroke();
 
   ctx.fillStyle = '#11161c';
-  ctx.font = fontOf(30, 700);
+  ctx.font = fontOf(30, 700, fontStack);
   ctx.textBaseline = 'middle';
   ctx.fillText(handle, CARD_MARGIN, layout.footerTop);
 
   if (layout.disclosureLines.length > 0) {
     ctx.textAlign = 'right';
     ctx.fillStyle = '#6d7683';
-    ctx.font = fontOf(26, 500);
+    ctx.font = fontOf(26, 500, fontStack);
     layout.disclosureLines.forEach((line, lineIndex) => {
       ctx.fillText(line, CARD.width - CARD_MARGIN, layout.footerTop - 10 + lineIndex * 34);
     });

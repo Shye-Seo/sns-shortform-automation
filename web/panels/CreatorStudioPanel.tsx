@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Kpi, Pill } from '../ui';
-import { buildCreatorTimeline, cutProgress, moveCut, segmentAt, transitionProgress } from '../model/creator/timeline';
+import { DEFAULT_TRANSITION_SEC, buildCreatorTimeline, cutProgress, moveCut, segmentAt, transitionProgress } from '../model/creator/timeline';
 import { CARD, FRAME, drawFrame, type Paint2D } from '../model/creator/render';
 import { buildCardNewsZip, cardFileName, cardNewsZipFileName, drawCard } from '../model/creator/cardNews';
 import {
@@ -14,8 +14,11 @@ import {
 } from '../model/creator/types';
 import { buildPostCaption, suggestHashtags } from '../model/creator/caption';
 import { BGM_LOOPS, bgmLabel, type BgmId } from '../model/creator/bgm';
+import { DEFAULT_FONT, DEFAULT_FONT_ID, FONT_CHOICES, fontStackForId, getBundledFont } from '../model/creator/fonts';
 import { startBgm, type BgmSession } from '../model/creator/bgmPlayer';
 import { renderVideo, videoFileName } from '../model/creator/videoExport';
+import { buildRenderBundle, describeBundle } from '../model/creator/renderBundle';
+import { assetExtensionOfName, mimeForExtension } from '../model/creator/assets';
 import {
   canUseCanvas,
   canvasToPngBytes,
@@ -42,7 +45,7 @@ import { draftBeatScene } from '../model/studio';
 import { PreviewCard } from './creator/PreviewCard';
 import { SourceCard, type SourceTab } from './creator/SourceCard';
 import { CutList } from './creator/CutList';
-import { ExportCard, type CardState, type RenderState } from './creator/ExportCard';
+import { ExportCard, type CardState, type PreciseState, type RenderMode, type RenderState } from './creator/ExportCard';
 
 /**
  * 실사용 스튜디오 — 실제 사진·영상으로 편집하고 브라우저에서 바로 렌더한다.
@@ -89,6 +92,7 @@ export function CreatorStudioPanel({ seed = null, onBackToPlan }: { seed?: Creat
   const [handle, setHandle] = useState('@shye');
   const [badge, setBadge] = useState(seed?.badge ?? '주방 수납');
   const [disclosure, setDisclosure] = useState<Disclosure>('none');
+  const [fontId, setFontId] = useState<string>(DEFAULT_FONT_ID);
   const [bgm, setBgm] = useState<BgmId>('calm');
   const [bgmFile, setBgmFile] = useState<File | null>(null);
   const [volume, setVolume] = useState(0.5);
@@ -106,6 +110,9 @@ export function CreatorStudioPanel({ seed = null, onBackToPlan }: { seed?: Creat
   const [pasteBody, setPasteBody] = useState('');
   const [mediaVersion, setMediaVersion] = useState(0);
 
+  const [renderMode, setRenderMode] = useState<RenderMode>('live');
+  const [precise, setPrecise] = useState<PreciseState>({ state: 'idle' });
+  const bundleRef = useRef<{ bytes: Uint8Array; name: string } | null>(null);
   const [renderState, setRenderState] = useState<RenderState>('idle');
   const [renderProgress, setRenderProgress] = useState(0);
   const [renderError, setRenderError] = useState('');
@@ -127,6 +134,8 @@ export function CreatorStudioPanel({ seed = null, onBackToPlan }: { seed?: Creat
   const drawRef = useRef<(sec: number, withGuides: boolean) => void>(() => undefined);
   const canvasReady = useMemo(() => canUseCanvas(), []);
   const cutsRef = useRef(cuts);
+  /** 편집기에 이미 등록한 폰트 얼굴(family/file). check()는 폴백 때문에 믿을 수 없다. */
+  const loadedFontKeys = useRef<Set<string>>(new Set());
 
   if (storeRef.current === null) storeRef.current = new MediaStore();
   cutsRef.current = cuts;
@@ -138,6 +147,8 @@ export function CreatorStudioPanel({ seed = null, onBackToPlan }: { seed?: Creat
   const activeIndex = activeSegment?.index ?? 0;
 
   const disclosureInfo = disclosureOf(disclosure);
+  const fontStack = useMemo(() => fontStackForId(fontId), [fontId]);
+  const fontChoice = getBundledFont(fontId) ?? DEFAULT_FONT;
   const captionText = useMemo(
     () =>
       buildPostCaption({
@@ -174,11 +185,12 @@ export function CreatorStudioPanel({ seed = null, onBackToPlan }: { seed?: Creat
       handle,
       badge,
       disclosure: disclosureInfo,
+      fontStack,
       isLast: segment.index === timeline.segments.length - 1,
       showGuides: withGuides,
       showProgress: withGuides,
     }),
-    [timeline.segments.length, handle, badge, disclosureInfo],
+    [timeline.segments.length, handle, badge, disclosureInfo, fontStack],
   );
 
   /** 영상 컷의 재생 위치를 현재 재생 헤드에 맞춘다. */
@@ -225,7 +237,7 @@ export function CreatorStudioPanel({ seed = null, onBackToPlan }: { seed?: Creat
         paint.fillStyle = '#0b1220';
         paint.fillRect(0, 0, FRAME.width, FRAME.height);
         paint.fillStyle = 'rgba(255,255,255,0.5)';
-        paint.font = '600 42px "Pretendard", "Apple SD Gothic Neo", system-ui, sans-serif';
+        paint.font = `600 42px ${fontStack}`;
         paint.textAlign = 'center';
         paint.textBaseline = 'middle';
         paint.fillText('사진이나 영상을 올려 주세요', FRAME.width / 2, FRAME.height / 2);
@@ -253,10 +265,49 @@ export function CreatorStudioPanel({ seed = null, onBackToPlan }: { seed?: Creat
       drawFrame(ctx as unknown as Paint2D, specFor(segment, sec, previous, transition, withGuides));
       syncVideos(sec, playingRef.current || renderingRef.current);
     },
-    [timeline, specFor, syncVideos],
+    [timeline, specFor, syncVideos, fontStack],
   );
 
   drawRef.current = drawAt;
+
+  /**
+   * 고른 폰트를 편집기 화면에도 등록한다.
+   *
+   * 미리보기·실시간 녹화·정밀 렌더가 같은 글꼴이어야 "미리보기와 파일이 다르다"가
+   * 생기지 않는다. 렌더 페이지와 같은 woff2를 쓰고, 드문 음절 대비로 Pretendard도
+   * 함께 올린다(없을 때만). 폰트가 붙으면 한 번 다시 그린다.
+   */
+  useEffect(() => {
+    if (!canvasReady) return undefined;
+    if (typeof FontFace === 'undefined' || typeof document === 'undefined' || !document.fonts) return undefined;
+    const selected = getBundledFont(fontId);
+    if (!selected) return undefined;
+    const families = selected.id === DEFAULT_FONT.id ? [selected] : [selected, DEFAULT_FONT];
+    const faces = families.flatMap((font) => font.faces.map((face) => ({ font, face })));
+    let cancelled = false;
+    void Promise.all(
+      faces.map(async ({ font, face }) => {
+        // document.fonts.check()는 @font-face가 없어도 시스템 폴백 때문에 true를 낸다.
+        // 그래서 "이미 올렸는지"는 우리가 센다(렌더 페이지의 probe와 같은 이유).
+        const key = `${font.family}/${face.file}`;
+        if (loadedFontKeys.current.has(key)) return;
+        const loaded = new FontFace(font.family, `url(fonts/${encodeURIComponent(face.file)})`, {
+          weight: face.weight,
+          style: 'normal',
+        });
+        await loaded.load();
+        document.fonts.add(loaded);
+        loadedFontKeys.current.add(key);
+      }),
+    )
+      .then(() => {
+        if (!cancelled) setMediaVersion((value) => value + 1);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [fontId, canvasReady]);
 
   // 편집·가이드 변경 시 현재 프레임을 다시 그린다(재생 중에는 루프가 그린다).
   useEffect(() => {
@@ -606,6 +657,77 @@ export function CreatorStudioPanel({ seed = null, onBackToPlan }: { seed?: Creat
     }
   }, [totalSec, bgm, volume, bgmFile, topic, video]);
 
+  /**
+   * 프레임 고정 렌더 번들 만들기 — 사진 원본을 sha256 이름으로 묶어 ZIP 하나로.
+   * 렌더 자체는 하지 않는다(브라우저에는 ffmpeg가 없다). 이 ZIP이 CLI의 입력이다.
+   */
+  const prepareBundle = useCallback(async () => {
+    if (cutsRef.current.length === 0) return;
+    setPrecise({ state: 'working' });
+    bundleRef.current = null;
+    try {
+      const readAsset = async (cut: CreatorCut): Promise<{ bytes: Uint8Array; mime: string } | null> => {
+        if (!cut.src || cut.src.startsWith('asset:')) return null;
+        const response = await fetch(cut.src);
+        if (!response.ok) return null;
+        const buffer = new Uint8Array(await response.arrayBuffer());
+        const fromHeader = response.headers.get('content-type')?.split(';')[0]?.trim() ?? '';
+        const fromName = mimeForExtension(assetExtensionOfName(cut.name)) ?? '';
+        const mime = fromHeader || fromName || (cut.kind === 'video' ? 'video/mp4' : 'image/jpeg');
+        return { bytes: buffer, mime };
+      };
+
+      let audioInput: { name: string; bytes: Uint8Array; mime: string } | null = null;
+      if (bgm === 'file' && bgmFile) {
+        audioInput = {
+          name: bgmFile.name,
+          bytes: new Uint8Array(await bgmFile.arrayBuffer()),
+          mime: bgmFile.type.split(';')[0] || mimeForExtension(assetExtensionOfName(bgmFile.name)) || 'audio/mpeg',
+        };
+      }
+
+      const result = await buildRenderBundle({
+        cuts: cutsRef.current,
+        settings: {
+          handle,
+          badge,
+          disclosure,
+          font: fontId,
+          bgm,
+          volume,
+          fps: 30,
+          transitionSec: DEFAULT_TRANSITION_SEC,
+        },
+        readAsset,
+        bgmFile: audioInput,
+      });
+      bundleRef.current = { bytes: result.zip, name: result.fileName };
+      setPrecise({
+        state: 'done',
+        name: result.fileName,
+        bytes: result.zip.length,
+        fingerprint: `${result.fingerprint.slice(0, 16)}…`,
+        summary: describeBundle(result),
+        skipped: result.skipped.length,
+      });
+      setNotice({
+        tone: result.skipped.length > 0 ? 'warn' : 'ok',
+        text:
+          result.skipped.length > 0
+            ? `렌더 번들을 만들었습니다. 원본을 읽지 못한 컷 ${result.skipped.length}개는 자산 없이 들어갔습니다.`
+            : `렌더 번들을 만들었습니다(${result.files.length}개 파일, ${formatBytes(result.zip.length)}). ZIP을 내려받아 CLI로 렌더하세요.`,
+      });
+    } catch (error) {
+      setPrecise({ state: 'error', message: error instanceof Error ? error.message : '번들을 만들지 못했습니다.' });
+    }
+  }, [handle, badge, disclosure, fontId, bgm, bgmFile, volume]);
+
+  const downloadBundle = useCallback(() => {
+    const bundle = bundleRef.current;
+    if (!bundle) return;
+    downloadBlob(blobFromBytes(bundle.bytes, 'application/zip'), bundle.name);
+  }, []);
+
   const generateCards = useCallback(async () => {
     if (cuts.length === 0) return;
     setCardState('working');
@@ -623,6 +745,7 @@ export function CreatorStudioPanel({ seed = null, onBackToPlan }: { seed?: Creat
           handle,
           badge,
           disclosure: disclosureInfo,
+          fontStack,
         });
         const bytes = await canvasToPngBytes(canvas);
         const url = URL.createObjectURL(blobFromBytes(bytes, 'image/png'));
@@ -657,6 +780,7 @@ export function CreatorStudioPanel({ seed = null, onBackToPlan }: { seed?: Creat
             handle,
             badge,
             disclosure: disclosureInfo,
+            fontStack,
           });
           entries.push({ name: cardFileName(topic || 'shortform', index, cuts.length), bytes: await canvasToPngBytes(canvas) });
         }
@@ -686,6 +810,7 @@ export function CreatorStudioPanel({ seed = null, onBackToPlan }: { seed?: Creat
         handle,
         badge,
         disclosure: disclosureInfo,
+        fontStack,
       });
       const bytes = await canvasToPngBytes(canvas);
       downloadBlob(blobFromBytes(bytes, 'image/png'), cardFileName(topic || 'shortform', index, cuts.length));
@@ -899,6 +1024,19 @@ export function CreatorStudioPanel({ seed = null, onBackToPlan }: { seed?: Creat
               </div>
             </div>
             <div className="field" style={{ marginTop: 12 }}>
+              <span>자막 폰트</span>
+              <select value={fontId} onChange={(event) => setFontId(event.target.value)} data-testid="creator-font">
+                {FONT_CHOICES.map((choice) => (
+                  <option key={choice.id} value={choice.id}>
+                    {choice.label} — {choice.use}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <p className="note" style={{ marginTop: 6, marginBottom: 0 }} data-testid="creator-font-note">
+              {fontChoice.note}
+            </p>
+            <div className="field" style={{ marginTop: 12 }}>
               <span>경제적 이해관계 표기</span>
               <select value={disclosure} onChange={(event) => setDisclosure(event.target.value as Disclosure)} data-testid="creator-disclosure">
                 {DISCLOSURES.map((item) => (
@@ -923,8 +1061,13 @@ export function CreatorStudioPanel({ seed = null, onBackToPlan }: { seed?: Creat
               renderState={renderState}
               renderProgress={renderProgress}
               renderError={renderError}
+              renderMode={renderMode}
+              onRenderMode={setRenderMode}
               video={video}
               onRender={renderNow}
+              precise={precise}
+              onPrepareBundle={prepareBundle}
+              onDownloadBundle={downloadBundle}
               onDownloadVideo={() => {
                 if (!video) return;
                 void fetch(video.url)

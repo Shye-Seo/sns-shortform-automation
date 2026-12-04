@@ -150,6 +150,48 @@ describe('실사용 스튜디오', () => {
     expect(caption.value).toContain('#');
   });
 
+  it('자막 폰트를 네 가족 중에서 고르고, 고른 폰트의 설명이 바뀐다', async () => {
+    await click('실사용 스튜디오');
+    const select = container.querySelector('[data-testid="creator-font"]') as HTMLSelectElement;
+    expect(select).not.toBeNull();
+    expect(select.options).toHaveLength(4);
+    expect(select.value).toBe('pretendard');
+    expect([...select.options].map((option) => option.value)).toEqual(['pretendard', 'jua', 'gowun-batang', 'galmuri11']);
+
+    await act(async () => {
+      select.value = 'gowun-batang';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(select.value).toBe('gowun-batang');
+    expect(container.querySelector('[data-testid="creator-font-note"]')?.textContent ?? '').toContain('11,172');
+  });
+
+  it('영상 저장 방식을 실시간 녹화 ↔ 프레임 고정으로 바꿀 수 있다', async () => {
+    await click('실사용 스튜디오');
+    expect(container.querySelector('[data-testid="creator-render-mode"]')).not.toBeNull();
+    await click('실시간 녹화');
+    expect(text()).toContain('영상 렌더링');
+
+    await click('프레임 고정');
+    expect(container.querySelector('[data-testid="creator-precise-panel"]')).not.toBeNull();
+    expect(text()).toContain('렌더 번들 만들기');
+    expect(text()).toContain('ffmpeg');
+    // 기본값(실시간 녹화)은 사진을 서버로 보내지 않는다는 문구가 남아 있어야 한다.
+    expect(text()).toContain('사진 원본이 렌더 머신으로 가는 대신');
+  });
+
+  it('프레임 고정 모드에서 샘플 컷만으로도 렌더 번들을 만들고 지문을 보여 준다', async () => {
+    await click('실사용 스튜디오');
+    await click('프레임 고정');
+    await click('렌더 번들 만들기');
+    await settle(30);
+    const result = container.querySelector('[data-testid="creator-precise-result"]');
+    expect(result).not.toBeNull();
+    expect(text()).toContain('지문');
+    expect(text()).toContain('ZIP 내려받기');
+    expect(text()).toContain('npm run render:creator');
+  });
+
   it('카드뉴스와 영상 버튼은 캔버스가 없으면 눌러도 오류를 던지지 않는다', async () => {
     await click('실사용 스튜디오');
     await click('카드뉴스 만들기');

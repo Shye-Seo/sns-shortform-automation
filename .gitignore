@@ -5,6 +5,7 @@ node_modules/
 # build output
 dist/
 *.tsbuildinfo
+web/render/out/
 
 # test & coverage
 coverage/

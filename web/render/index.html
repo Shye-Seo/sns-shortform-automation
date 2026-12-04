@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>shortform · deterministic frame render</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #0b1220;
+        color: #cbd5e1;
+        font-family: ui-sans-serif, system-ui, sans-serif;
+      }
+      #status {
+        position: fixed;
+        left: 12px;
+        bottom: 10px;
+        font-size: 13px;
+        letter-spacing: 0.02em;
+        opacity: 0.7;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      이 페이지는 사람이 보는 화면이 아니다. CDP로 붙은 렌더 워커가
+      window.__CREATOR_RENDER__.captureFrame(k)를 호출하고 JPEG를 받아 간다.
+      상태는 #status에 짧게 남겨 디버깅에만 쓴다(loading → font → media → ready).
+    -->
+    <p id="status">booting</p>
+    <script src="./render.js"></script>
+  </body>
+</html>

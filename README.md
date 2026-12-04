@@ -4,11 +4,11 @@
 
 - **웹 데모** <https://shye-seo.github.io/sns-shortform-automation/> — 설치 없이 스튜디오·기획 루프 전체를 사용
 - **스택** TypeScript · Node 20 · ffmpeg · Redis · PHP 8.2 · MySQL 8.0 · Meta Graph API · NCP SENS
-- **검증** Vitest 611건 (커버리지 89.7%), PHPUnit 185건, 네트워크·ffmpeg 없이 전부 통과
+- **검증** Vitest 812건 (커버리지 86.2%), PHPUnit 185건, 네트워크·ffmpeg 없이 전부 통과
 
 <p>
   <a href="https://github.com/Shye-Seo/sns-shortform-automation/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Shye-Seo/sns-shortform-automation/actions/workflows/ci.yml/badge.svg" /></a>
-  <img alt="Tests" src="https://img.shields.io/badge/Vitest-611-4C9A2A?style=flat-square&logo=vitest&logoColor=white" />
+  <img alt="Tests" src="https://img.shields.io/badge/Vitest-812-4C9A2A?style=flat-square&logo=vitest&logoColor=white" />
   <img alt="PHP" src="https://img.shields.io/badge/PHP-8.2-777BB4?style=flat-square&logo=php&logoColor=white" />
   <img alt="Redis" src="https://img.shields.io/badge/Redis-queue_adapter-DC382D?style=flat-square&logo=redis&logoColor=white" />
 </p>
@@ -88,10 +88,26 @@ Studio API / CLI / 스케줄러(지터) ─▶ Job Queue (waiting · delayed · 
 ## 실행
 
 ```bash
-npm ci && npm run verify      # typecheck + lint + 611 tests (네트워크·ffmpeg 없이)
+npm ci && npm run verify      # typecheck + lint + 812 tests (네트워크·ffmpeg 없이)
 npm run cli -- studio         # 터미널 데모 콘솔
 npm run dev:web               # 브라우저 콘솔 → http://127.0.0.1:4173
 ```
+
+프레임 고정(정밀) 렌더 — 스튜디오 "내보내기 → 프레임 고정"에서 내려받은 번들을 렌더합니다.
+Chromium과 libx264가 포함된 ffmpeg가 필요합니다(`CHROME_PATH`·`FFMPEG_PATH`로 지정).
+
+```bash
+npm run build:render
+npm run render:creator -- --bundle render-bundle.zip --out out.mp4 --json metrics.json
+```
+
+기본값은 여전히 **브라우저 실시간 녹화**입니다(사진이 서버로 가지 않음). 정밀 렌더는 사용자가 고르는 옵션이며,
+설계·결정성 계약·실측값은 [`docs/creator-precise-render.md`](docs/creator-precise-render.md)에 정리했습니다.
+
+자막 폰트는 네 가족을 번들합니다 — Pretendard(기본 고딕) · Jua(예능·타이틀) · Gowun Batang(감성 명조) ·
+Galmuri11(레트로 도트), 모두 SIL OFL 1.1. 스튜디오 `3 · 문구 · 브랜드 → 자막 폰트`에서 고르면 미리보기·
+실시간 녹화·카드뉴스·정밀 렌더가 같은 파일(`web/render/fonts/`)을 쓰고, 렌더러는 매니페스트의 sha256을
+전수 대조한 뒤 시작합니다.
 
 서버 계층(정산 원장·알림톡)까지 보려면 `docker compose up -d mysql` 후 `backend/`에서 마이그레이션과 워커를 실행합니다.
 
@@ -99,8 +115,8 @@ npm run dev:web               # 브라우저 콘솔 → http://127.0.0.1:4173
 
 | 구분 | 결과 |
 | --- | --- |
-| Vitest | **611 passed** (36개 파일) |
-| 커버리지 | 89.7% statements · 81.9% branches |
+| Vitest | **812 passed** (51개 파일 · 1개 환경변수 스킵) |
+| 커버리지 | 86.2% statements · 80.8% branches |
 | PHPUnit | 185 passed (실 MySQL 연동 포함) |
 | 원칙 | 외부 API는 fake HTTP, 재시도는 주입된 시계·sleep으로 검증해 CI에서 실제 대기 없음 |
 

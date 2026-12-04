@@ -1,5 +1,6 @@
 import { PLATFORM_UI_ZONES } from '../../../src/services/videoCompositor';
 import type { Rect } from '../../../src/types/render';
+import { FONT_FAMILY_CSS } from './fonts';
 import type { CreatorCut, DisclosureInfo } from './types';
 import { kenBurnsAt } from './timeline';
 
@@ -19,7 +20,8 @@ const WHITE = '#ffffff';
 const INK = '#11161c';
 const BODY = '#414b57';
 const MUTED = '#6d7683';
-const FONT_STACK = '"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif';
+/** 기본 글꼴 스택(Pretendard + 번들 폴백). 컷마다 다른 폰트를 쓰려면 FrameSpec.fontStack. */
+const FONT_STACK = FONT_FAMILY_CSS;
 
 /** Canvas 2D에서 이 렌더러가 실제로 쓰는 부분만. */
 export interface Paint2D {
@@ -66,6 +68,8 @@ export interface FrameSpec {
   handle: string;
   badge: string;
   disclosure: DisclosureInfo;
+  /** 자막에 쓸 font-family 스택. 없으면 기본(Pretendard) 스택. */
+  fontStack?: string;
   isLast: boolean;
   /** 미리보기에서만 켜는 안전영역 가이드. 녹화에는 절대 들어가지 않는다. */
   showGuides: boolean;
@@ -266,8 +270,8 @@ export function captionMaxWidth(position: CreatorCut['captionPosition']): number
   return position === 'bottom' ? 800 : 940;
 }
 
-function fontOf(size: number, weight = 700): string {
-  return `${weight} ${size}px ${FONT_STACK}`;
+function fontOf(size: number, weight = 700, stack: string = FONT_STACK): string {
+  return `${weight} ${size}px ${stack}`;
 }
 
 function roundRectPath(ctx: Paint2D, x: number, y: number, w: number, h: number, radius: number): void {
@@ -300,7 +304,7 @@ function drawScrim(ctx: Paint2D): void {
   ctx.fillRect(0, 980, FRAME.width, FRAME.height - 980);
 }
 
-function drawPlaceholder(ctx: Paint2D, cut: CreatorCut, index: number): void {
+function drawPlaceholder(ctx: Paint2D, cut: CreatorCut, index: number, stack: string = FONT_STACK): void {
   const gradient = ctx.createLinearGradient(0, 0, FRAME.width, FRAME.height);
   gradient.addColorStop(0, cut.accent);
   gradient.addColorStop(1, '#0b1220');
@@ -320,14 +324,14 @@ function drawPlaceholder(ctx: Paint2D, cut: CreatorCut, index: number): void {
   ctx.save();
   ctx.globalAlpha = 0.5;
   ctx.fillStyle = WHITE;
-  ctx.font = fontOf(30, 600);
+  ctx.font = fontOf(30, 600, stack);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(`컷 ${index + 1} · 사진이나 영상을 올려 주세요`, FRAME.width / 2, FRAME.height / 2 - 30);
   ctx.restore();
 }
 
-function drawMedia(ctx: Paint2D, spec: FrameSpec): void {
+function drawMedia(ctx: Paint2D, spec: FrameSpec, stack: string): void {
   const { cut, media, progress } = spec;
   const kb = kenBurnsAt(cut.kind === 'video' ? 'none' : cut.kenBurns, progress);
   const sourceWidth = media ? naturalWidth(media) : cut.width;
@@ -337,7 +341,7 @@ function drawMedia(ctx: Paint2D, spec: FrameSpec): void {
   if (media) {
     ctx.drawImage(media, rect.x, rect.y, rect.width, rect.height);
   } else {
-    drawPlaceholder(ctx, cut, spec.index);
+    drawPlaceholder(ctx, cut, spec.index, stack);
   }
 }
 
@@ -356,6 +360,7 @@ function naturalHeight(media: CanvasImageSource): number {
  * fade는 겹쳐 나타나고, slide는 이전 컷이 왼쪽으로 빠지며 새 컷이 오른쪽에서 들어온다.
  */
 export function drawFrame(ctx: Paint2D, spec: FrameSpec): void {
+  const stack = spec.fontStack ?? FONT_STACK;
   ctx.save();
   ctx.globalAlpha = 1;
   ctx.fillStyle = '#0b1220';
@@ -368,24 +373,24 @@ export function drawFrame(ctx: Paint2D, spec: FrameSpec): void {
     if (spec.cut.transition === 'fade') {
       ctx.drawImage(spec.previous, 0, 0, FRAME.width, FRAME.height);
       ctx.globalAlpha = p;
-      drawMedia(ctx, spec);
+      drawMedia(ctx, spec, stack);
       ctx.globalAlpha = 1;
     } else if (spec.cut.transition === 'slide') {
       ctx.drawImage(spec.previous, -p * FRAME.width, 0, FRAME.width, FRAME.height);
       drawMediaWithOffset(ctx, spec, (1 - p) * FRAME.width);
     } else {
-      drawMedia(ctx, spec);
+      drawMedia(ctx, spec, stack);
     }
   } else {
-    drawMedia(ctx, spec);
+    drawMedia(ctx, spec, stack);
   }
 
   drawScrim(ctx);
-  drawTopLine(ctx, spec);
-  drawCaption(ctx, spec);
-  drawDisclosureChip(ctx, spec);
+  drawTopLine(ctx, spec, stack);
+  drawCaption(ctx, spec, stack);
+  drawDisclosureChip(ctx, spec, stack);
   if (spec.showProgress) drawProgress(ctx, spec);
-  if (spec.showGuides) drawGuides(ctx);
+  if (spec.showGuides) drawGuides(ctx, stack);
   ctx.restore();
 }
 
@@ -412,11 +417,11 @@ function drawPlaceholderAt(ctx: Paint2D, cut: CreatorCut, index: number, offset:
   void index;
 }
 
-function drawTopLine(ctx: Paint2D, spec: FrameSpec): void {
+function drawTopLine(ctx: Paint2D, spec: FrameSpec, stack: string): void {
   ctx.save();
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.font = fontOf(30, 600);
+  ctx.font = fontOf(30, 600, stack);
   ctx.fillStyle = 'rgba(255,255,255,0.86)';
   if (spec.badge !== '') {
     ctx.fillText(spec.badge, 60, 210);
@@ -426,17 +431,17 @@ function drawTopLine(ctx: Paint2D, spec: FrameSpec): void {
   ctx.fillText(spec.handle, FRAME.width - 60, 210);
   ctx.textAlign = 'left';
   ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ctx.font = fontOf(28, 600);
+  ctx.font = fontOf(28, 600, stack);
   ctx.fillText(`${spec.index + 1} / ${spec.total}`, 60, 262);
   ctx.restore();
 }
 
-function drawCaption(ctx: Paint2D, spec: FrameSpec): void {
+function drawCaption(ctx: Paint2D, spec: FrameSpec, stack: string): void {
   const { cut, disclosure, isLast } = spec;
   const maxWidth = captionMaxWidth(cut.captionPosition);
   const measure = (text: string, fontSize: number): number => {
     const previous = ctx.font;
-    ctx.font = fontOf(fontSize);
+    ctx.font = fontOf(fontSize, 700, stack);
     const width = ctx.measureText(text).width;
     ctx.font = previous;
     return width;
@@ -448,7 +453,7 @@ function drawCaption(ctx: Paint2D, spec: FrameSpec): void {
   const disclosureLines = disclosureLine
     ? wrapLines(disclosureLine, maxWidth, (line) => {
         const previous = ctx.font;
-        ctx.font = fontOf(disclosureFont, 500);
+        ctx.font = fontOf(disclosureFont, 500, stack);
         const width = ctx.measureText(line).width;
         ctx.font = previous;
         return width;
@@ -490,7 +495,7 @@ function drawCaption(ctx: Paint2D, spec: FrameSpec): void {
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = fontOf(layout.fontSize);
+  ctx.font = fontOf(layout.fontSize, 700, stack);
   layout.lines.forEach((line, index) => {
     const y = centerY - layout.blockHeight / 2 + layout.lineHeight * (index + 0.5);
     if (cut.captionBackground === 'outline') {
@@ -507,7 +512,7 @@ function drawCaption(ctx: Paint2D, spec: FrameSpec): void {
   });
 
   if (disclosureLines.length > 0) {
-    ctx.font = fontOf(disclosureFont, 500);
+    ctx.font = fontOf(disclosureFont, 500, stack);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(255,255,255,0.82)';
@@ -519,11 +524,11 @@ function drawCaption(ctx: Paint2D, spec: FrameSpec): void {
   ctx.restore();
 }
 
-function drawDisclosureChip(ctx: Paint2D, spec: FrameSpec): void {
+function drawDisclosureChip(ctx: Paint2D, spec: FrameSpec, stack: string): void {
   const badge = spec.disclosure.badge;
   if (badge === '') return;
   ctx.save();
-  ctx.font = fontOf(28, 600);
+  ctx.font = fontOf(28, 600, stack);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   const width = ctx.measureText(badge).width + 40;
@@ -554,13 +559,13 @@ const ZONE_LABEL: Record<string, string> = {
 };
 
 /** 9:16 세이프존 가이드 — 미리보기에만, 결과 파일에는 들어가지 않는다. */
-export function drawGuides(ctx: Paint2D): void {
+export function drawGuides(ctx: Paint2D, stack: string = FONT_STACK): void {
   const zones = PLATFORM_UI_ZONES['instagram-reels'];
   ctx.save();
   ctx.lineWidth = 3;
   ctx.strokeStyle = 'rgba(255,92,92,0.9)';
   ctx.fillStyle = 'rgba(255,92,92,0.12)';
-  ctx.font = fontOf(26, 600);
+  ctx.font = fontOf(26, 600, stack);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   zones.forEach((zone: { name: string; rect: Rect }) => {
@@ -576,7 +581,7 @@ export function drawGuides(ctx: Paint2D): void {
   ctx.lineWidth = 3;
   ctx.strokeRect(60, 186, 760, 1440);
   ctx.fillStyle = 'rgba(94,234,160,0.95)';
-  ctx.font = fontOf(24, 600);
+  ctx.font = fontOf(24, 600, stack);
   ctx.fillText('안전 영역', 72, 190);
   ctx.restore();
 }

@@ -1,0 +1,11 @@
+export { renderTimeline, summarizeTimeline } from './render';
+export type { RenderMetrics, RenderOptions, RenderProgress } from './render';
+export { CreatorRenderError, toRenderFailure } from './errors';
+export type { CreatorRenderErrorCode } from './errors';
+export { loadBundle, verifyBundleAssets, assertBundleReady, assetFileNameFor, readZipEntries } from './bundle';
+export type { LoadedBundle, BundleVerification, ZipEntry } from './bundle';
+export { buildEncodeArgs, resolveFfmpegBin, readFfmpegVersion, probeMedia } from './ffmpeg';
+export { resolveChromeBin, openRenderPage, waitForRenderReady } from './browser';
+export { synthesizeWav, wavBuffer, coerceNotes } from './audio';
+export { readRenderTimeline, SUPPORTED_TIMELINE_VERSION } from './timeline';
+export type { RenderTimeline } from './timeline';
